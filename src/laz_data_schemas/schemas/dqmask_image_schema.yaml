@@ -32,9 +32,5 @@ properties:
         type: string
         default: size of y axis  
   mask:
-    type: array
-    description: Represents 2D dqmask array
-    items:
-      type: array
-      items:
-       type: number
+      description: Represents 2D dqmask array
+

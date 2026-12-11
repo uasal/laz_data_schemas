@@ -45,7 +45,7 @@ properties:
     properties:
       value: 
         type: string
-        enum: ['UASIM', 'FLIGHT']
+        enum: ['UASIM', 'FLIGHT', 'UALAB']
       description:
         type: string
         default:  Origin of data
