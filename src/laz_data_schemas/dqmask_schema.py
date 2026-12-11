@@ -4,6 +4,7 @@ import os
 import jsonschema
 from jsonschema import validate, RefResolver, ValidationError
 from importlib.resources import files
+import numpy as np
 
 class DQMaskSchemas:
     """
@@ -155,7 +156,7 @@ class DQMaskSchemas:
 
         for key,values in main_properties.items():
             if key == 'mask':
-                mask_schema = values['items']
+                mask_schema = values.get('items', values)
             else:
                 # Check if the 'properties' key exists and contains a 'value' key
                 if 'properties' in values and 'value' in values['properties']:
@@ -199,9 +200,9 @@ class DQMaskSchemas:
             with open(schema_path, 'r') as file:
                 meta_schema = yaml.safe_load(file)
         except FileNotFoundError:
-            # ... (error handling)
             print(f"Error: The resource '{self.RESOURCE_PACKAGE}/{self.REFERENCE_FILE}' was not found.")
-            return {}, None
+            return False
+            #return {}, None
 
         try:
             # Get the path object for theimage file
@@ -211,17 +212,17 @@ class DQMaskSchemas:
             with open(schema_path, 'r') as file:
                 main_schema = yaml.safe_load(file)
         except FileNotFoundError:
-            # ... (error handling)
             print(f"Error: The resource '{self.RESOURCE_PACKAGE}/{self.IMAGE_FILE}' was not found.")
-            return {}, None
+            #return {}, None
+            return False
 
+        # meta data validation 
         valid = self.validate_meta_schema(data_dict['meta'])
         if valid is False:
             print('DQMask meta data did not validate')
             return False
 
-
-        # The resolver maps schema URIs (like 'dqmask_schema.yaml') to their content
+        # JSON Schema Validation with Resolver
         resolver = RefResolver(
             base_uri='dqmask_image_schema.yaml',  # The base URI of the main schema
             referrer=main_schema,
@@ -230,11 +231,42 @@ class DQMaskSchemas:
         try:
             # Use the resolver during validation
             validate(instance=data_dict, schema=main_schema, resolver=resolver)
-            #print(" Image1 is valid!")
-            return True 
+            #return True 
         except ValidationError as e:
-            print(f"Validation of Image1a failed. Error: {e.message} ")
+            print(f"Validation of Image1 failed. Error: {e.message} ")
             return False
+
+        
+        mask = data_dict.get('mask')
+    
+        if mask is None:
+            print("Validation Error: 'mask' field is missing.")
+            return False
+
+        # Ensure mask is a numpy array
+        if not isinstance(mask, np.ndarray):
+            mask = np.asarray(mask)
+
+        # Validate 2D dimensions
+        if mask.ndim != 2:
+            print(f"Validation Error: Mask must be 2D, got {mask.ndim}D array.")
+            return False
+
+        # Validate mask shape matches NAXIS1 and NAXIS2 values
+        expected_x = data_dict.get('NAXIS1', {}).get('value')
+        expected_y = data_dict.get('NAXIS2', {}).get('value')
+        if expected_x is not None and expected_y is not None:
+            if mask.shape != (expected_y, expected_x):
+                print(f"Validation Error: Mask shape {mask.shape} does not match NAXIS dimensions ({expected_y}, {expected_x}).")
+                return False
+
+        # Validate numeric type
+        if not np.issubdtype(mask.dtype, np.number):
+            print(f"Validation Error: Mask data type must be numeric, got {mask.dtype}.")
+            return False
+
+        # Return True ONLY after passing BOTH JSON schema and NumPy checks
+        return True
 
         
     def get_dqmask_schema(self) -> dict[str, typing.Any]:        
